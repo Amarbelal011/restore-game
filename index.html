@@ -1,0 +1,1571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#12151b">
+<title>Restore</title>
+<meta name="description" content="Restore - a satisfying cleaning game. Wipe, scrub and polish dirty objects back to new.">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  height: 100%; width: 100%; overflow: hidden; background: #0b0d12;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #f2f4f8; overscroll-behavior: none; touch-action: none;
+  user-select: none; -webkit-user-select: none;
+}
+#c { position: fixed; inset: 0; display: block; touch-action: none; }
+
+/* ---------- HUD ---------- */
+#hud {
+  position: fixed; left: 0; right: 0; top: 0;
+  padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+  background: linear-gradient(180deg, rgba(8,10,14,.72), rgba(8,10,14,0));
+  transition: opacity .25s ease;
+  pointer-events: none;
+  z-index: 5;
+}
+#hud.hide { opacity: 0; pointer-events: none; }
+#hud .toprow { display: flex; align-items: center; gap: 10px; }
+#hud .mid { flex: 1; min-width: 0; }
+#levelTag {
+  font-size: clamp(9px, 2.6vw, 11px); letter-spacing: .16em; text-transform: uppercase;
+  color: #8fa3bd; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#step { font-size: clamp(15px, 4.4vw, 19px); font-weight: 700; letter-spacing: .01em; margin-top: 2px; }
+#hud .right { display: flex; align-items: center; gap: 8px; }
+#timer { font-variant-numeric: tabular-nums; font-weight: 700; font-size: clamp(13px, 3.6vw, 16px); color: #cfd9e6; }
+#timer.over { color: #ffb648; }
+.icon {
+  pointer-events: auto; width: 38px; height: 38px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.06); color: #e8eef6; font-size: 19px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(6px);
+}
+.icon:active { transform: scale(.95); }
+.barwrap { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+#bar {
+  flex: 1; height: 8px; border-radius: 99px; background: rgba(255,255,255,.13); overflow: hidden;
+}
+#fill {
+  height: 100%; width: 0%; border-radius: 99px;
+  background: linear-gradient(90deg, #4fc3ff, #7ef0c0);
+  transition: width .12s linear, background .3s ease;
+}
+#fill.near { background: linear-gradient(90deg, #7ef0c0, #d8ff8a); }
+#pct { font-size: 12px; font-weight: 700; color: #9fb2c8; font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+
+/* ---------- toast ---------- */
+#toast {
+  position: fixed; left: 50%; top: 24%; transform: translate(-50%, -8px);
+  padding: 10px 18px; border-radius: 999px; background: rgba(12,16,22,.72);
+  border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(8px);
+  font-size: 15px; font-weight: 600; letter-spacing: .01em; opacity: 0; pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease; z-index: 6; white-space: nowrap;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- overlay ---------- */
+#overlay {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(120% 100% at 50% 0%, rgba(10,14,20,.35), rgba(6,8,12,.82));
+  opacity: 0; pointer-events: none; transition: opacity .3s ease; z-index: 10; padding: 18px;
+}
+#overlay.show { opacity: 1; pointer-events: auto; }
+.card {
+  width: min(560px, 100%); max-height: 88vh; overflow: auto;
+  background: linear-gradient(180deg, rgba(28,34,44,.96), rgba(16,20,27,.98));
+  border: 1px solid rgba(255,255,255,.10); border-radius: 26px;
+  padding: 26px 22px; text-align: center;
+  box-shadow: 0 30px 80px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  animation: pop .28s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes pop { from { transform: scale(.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.logo {
+  font-size: clamp(34px, 11vw, 54px); font-weight: 800; letter-spacing: .18em;
+  background: linear-gradient(180deg, #ffffff, #8fd6ff 60%, #4fc3ff);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  margin-bottom: 6px;
+}
+.logo.small { font-size: clamp(22px, 7vw, 30px); letter-spacing: .14em; }
+.tag { color: #a9bacd; font-size: clamp(13px, 3.6vw, 15px); margin-bottom: 22px; line-height: 1.45; }
+.h2 { font-size: clamp(20px, 6vw, 26px); font-weight: 800; margin-bottom: 6px; }
+.objname { color: #8fd6ff; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 13px; }
+.meta { color: #93a6bb; font-size: 13px; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
+.newbest { color: #7ef0c0; font-weight: 700; font-size: 13px; margin-top: 6px; letter-spacing: .04em; }
+.row { display: flex; gap: 10px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+.btn {
+  appearance: none; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07);
+  color: #eaf1f9; font: inherit; font-weight: 700; letter-spacing: .06em; font-size: 14px;
+  padding: 14px 22px; border-radius: 16px; cursor: pointer; transition: transform .1s ease, background .2s ease;
+  min-width: 120px;
+}
+.btn:hover { background: rgba(255,255,255,.12); }
+.btn:active { transform: scale(.97); }
+.btn.primary {
+  background: linear-gradient(180deg, #63d2ff, #2f9fe0); color: #05131c; border-color: transparent;
+  box-shadow: 0 10px 26px rgba(63,180,240,.28);
+}
+.btn.wide { width: 100%; margin-top: 16px; }
+.stars { font-size: 34px; letter-spacing: .12em; margin: 10px 0 2px; color: #2a3442; }
+.star.on { color: #ffd35c; text-shadow: 0 0 18px rgba(255,211,92,.55); }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.lvl {
+  appearance: none; font: inherit; color: #dfe8f3; text-align: left; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05);
+  border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 2px;
+}
+.lvl b { font-size: 15px; }
+.lvl span { font-size: 11px; color: #9db0c6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvl em { font-style: normal; font-size: 11px; color: #ffd35c; height: 13px; }
+.lvl.locked { opacity: .45; }
+.lvl:active { transform: scale(.97); }
+.bestlist { margin: 14px 0 0; max-height: 34vh; overflow: auto; text-align: left; }
+.brow { display: flex; justify-content: space-between; padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13px; color: #c3d1e0; }
+.brow b { font-variant-numeric: tabular-nums; color: #8fd6ff; }
+@media (max-width: 380px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hide">
+  <div class="toprow">
+    <button id="back" class="icon" aria-label="Back">&#8249;</button>
+    <div class="mid">
+      <div id="levelTag">LEVEL 1 / 12</div>
+      <div id="step">Wipe the glass</div>
+    </div>
+    <div class="right">
+      <div id="timer">0:00</div>
+      <button id="mute" class="icon" aria-label="Sound">&#128266;</button>
+    </div>
+  </div>
+  <div class="barwrap">
+    <div id="bar"><div id="fill"></div></div>
+    <div id="pct">0%</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="overlay" class="show"><div id="card" class="card"></div></div>
+
+<script>
+/* RESTORE - engine: stage, masks, effects, audio, tools */
+(function (R) {
+  'use strict';
+  var TAU = Math.PI * 2;
+
+  /* ---------------- utils ---------------- */
+  var util = R.util = {
+    clamp: function (v, a, b) { return v < a ? a : v > b ? b : v; },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    rrPath: function (p, x, y, w, h, r) {
+      r = Math.min(r, w / 2, h / 2);
+      p.moveTo(x + r, y);
+      p.lineTo(x + w - r, y); p.quadraticCurveTo(x + w, y, x + w, y + r);
+      p.lineTo(x + w, y + h - r); p.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      p.lineTo(x + r, y + h); p.quadraticCurveTo(x, y + h, x, y + h - r);
+      p.lineTo(x, y + r); p.quadraticCurveTo(x, y, x + r, y);
+      p.closePath();
+      return p;
+    },
+    rng: function (seed) {
+      var a = seed >>> 0;
+      return function () {
+        a = (a + 0x6D2B79F5) >>> 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  };
+
+  /* ---------------- stage / canvas ---------------- */
+  var STAGE = 1000;
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var view = { w: 0, h: 0, scale: 1, ox: 0, oy: 0, dpr: 1 };
+
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    view.w = w; view.h = h; view.dpr = dpr;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    var s = Math.min(w / STAGE, (h * 0.80) / STAGE);
+    view.scale = s;
+    view.ox = (w - STAGE * s) / 2;
+    view.oy = (h - STAGE * s) / 2 - h * 0.02;
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
+  resize();
+
+  var stage = R.stage = {
+    canvas: canvas, ctx: ctx, view: view, SIZE: STAGE,
+    toStage: function (clientX, clientY) {
+      return { x: (clientX - view.ox) / view.scale, y: (clientY - view.oy) / view.scale };
+    },
+    begin: function () {
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      ctx.translate(view.ox, view.oy);
+      ctx.scale(view.scale, view.scale);
+    },
+    end: function () { ctx.setTransform(1, 0, 0, 1, 0, 0); },
+    resize: resize
+  };
+
+  R.drawBackdrop = function (lv) {
+    var w = view.w, h = view.h;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    var g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, lv.bg[0]); g.addColorStop(1, lv.bg[1]);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    var rg = ctx.createRadialGradient(w / 2, h * 0.42, 0, w / 2, h * 0.42, Math.max(w, h) * 0.62);
+    rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+  };
+
+  /* ---------------- masks ---------------- */
+  var M = 1000;
+  function mk(n) { var c = document.createElement('canvas'); c.width = n; c.height = n; return c; }
+
+  var grimeC = mk(M), gctx = grimeC.getContext('2d', { willReadFrequently: true });
+  var shineC = mk(M), sctx = shineC.getContext('2d', { willReadFrequently: true });
+  var sampleC = mk(128), sampleCtx = sampleC.getContext('2d', { willReadFrequently: true });
+  var regionMask = null, regionTotal = 1, initialDirt = 1;
+
+  function measureDirt() {
+    sampleCtx.setTransform(1, 0, 0, 1, 0, 0);
+    sampleCtx.clearRect(0, 0, 128, 128);
+    sampleCtx.drawImage(grimeC, 0, 0, 128, 128);
+    var d = sampleCtx.getImageData(0, 0, 128, 128).data, sum = 0;
+    for (var i = 3; i < d.length; i += 4) sum += d[i];
+    return sum;
+  }
+
+  function buildRegionMask(level) {
+    sampleCtx.setTransform(1, 0, 0, 1, 0, 0);
+    sampleCtx.clearRect(0, 0, 128, 128);
+    sampleCtx.setTransform(128 / M, 0, 0, 128 / M, 0, 0);
+    sampleCtx.fillStyle = '#fff';
+    sampleCtx.fill(level._region);
+    sampleCtx.setTransform(1, 0, 0, 1, 0, 0);
+    var d = sampleCtx.getImageData(0, 0, 128, 128).data;
+    regionMask = new Uint8Array(128 * 128);
+    regionTotal = 0;
+    for (var i = 0; i < 128 * 128; i++) {
+      if (d[i * 4 + 3] > 128) { regionMask[i] = 1; regionTotal++; }
+    }
+    if (!regionTotal) regionTotal = 1;
+  }
+
+  var masks = R.masks = {
+    init: function (level) {
+      gctx.setTransform(1, 0, 0, 1, 0, 0);
+      gctx.globalCompositeOperation = 'source-over';
+      gctx.clearRect(0, 0, M, M);
+      gctx.save(); gctx.clip(level._region);
+      R.paintDirt(gctx, level, util.rng(level.id * 7919 + 13));
+      gctx.restore();
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.clearRect(0, 0, M, M);
+      initialDirt = measureDirt();
+      buildRegionMask(level);
+    },
+    grime: grimeC,
+    shine: shineC,
+    dirtProgress: function () {
+      if (!initialDirt) return 1;
+      return util.clamp(1 - measureDirt() / initialDirt, 0, 1);
+    },
+    shineProgress: function () {
+      sampleCtx.setTransform(1, 0, 0, 1, 0, 0);
+      sampleCtx.clearRect(0, 0, 128, 128);
+      sampleCtx.drawImage(shineC, 0, 0, 128, 128);
+      var d = sampleCtx.getImageData(0, 0, 128, 128).data, hit = 0;
+      for (var i = 0; i < 128 * 128; i++) {
+        if (regionMask[i] && d[i * 4 + 3] > 60) hit++;
+      }
+      return util.clamp(hit / regionTotal, 0, 1);
+    },
+    erase: function (x, y, r, strength) {
+      var g = gctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(0,0,0,' + strength + ')');
+      g.addColorStop(0.55, 'rgba(0,0,0,' + strength * 0.75 + ')');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      gctx.globalCompositeOperation = 'destination-out';
+      gctx.fillStyle = g;
+      gctx.beginPath(); gctx.arc(x, y, r, 0, TAU); gctx.fill();
+      gctx.globalCompositeOperation = 'source-over';
+    },
+    paintShine: function (x, y, r, strength) {
+      var g = sctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,' + strength + ')');
+      g.addColorStop(0.6, 'rgba(255,255,255,' + strength * 0.6 + ')');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      sctx.fillStyle = g;
+      sctx.beginPath(); sctx.arc(x, y, r, 0, TAU); sctx.fill();
+    },
+    clearRest: function (level) {
+      // fade the last stubborn specks away as the level finishes
+      gctx.save();
+      gctx.clip(level._region);
+      gctx.globalCompositeOperation = 'destination-out';
+      gctx.fillStyle = 'rgba(0,0,0,0.35)';
+      gctx.fillRect(0, 0, M, M);
+      gctx.restore();
+      gctx.globalCompositeOperation = 'source-over';
+    },
+    fillShine: function () {
+      sctx.fillStyle = 'rgba(255,255,255,0.35)';
+      sctx.fillRect(0, 0, M, M);
+    }
+  };
+
+  /* ---------------- particles ---------------- */
+  var parts = [];
+  var fx = R.fx = {
+    reset: function () { parts.length = 0; },
+    dirt: function (x, y, color, n) {
+      for (var i = 0; i < (n || 3); i++) {
+        if (parts.length > 220) break;
+        parts.push({
+          x: x + (Math.random() - 0.5) * 30, y: y + (Math.random() - 0.5) * 30,
+          vx: (Math.random() - 0.5) * 420, vy: (Math.random() - 0.8) * 380,
+          r: 2 + Math.random() * 7, life: 0.5 + Math.random() * 0.5, t: 0,
+          color: color || '#3a3026', kind: 'dirt'
+        });
+      }
+    },
+    sparkle: function (x, y, n) {
+      for (var i = 0; i < (n || 4); i++) {
+        if (parts.length > 220) break;
+        parts.push({
+          x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 60,
+          vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 200,
+          r: 5 + Math.random() * 12, life: 0.7 + Math.random() * 0.6, t: 0,
+          color: '#fffbe8', kind: 'spark'
+        });
+      }
+    },
+    burst: function (x, y, n) {
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * TAU, sp = 180 + Math.random() * 620;
+        if (parts.length > 240) break;
+        parts.push({
+          x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          r: 3 + Math.random() * 10, life: 0.8 + Math.random() * 0.8, t: 0,
+          color: Math.random() < 0.5 ? '#fffdf2' : '#ffe9a8', kind: 'spark'
+        });
+      }
+    },
+    update: function (dt) {
+      for (var i = parts.length - 1; i >= 0; i--) {
+        var p = parts[i];
+        p.t += dt;
+        if (p.t > p.life) { parts.splice(i, 1); continue; }
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.kind === 'dirt') { p.vy += 900 * dt; p.vx *= 0.99; } else { p.vy -= 40 * dt; p.vx *= 0.96; }
+      }
+    },
+    draw: function (c) {
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i], k = 1 - p.t / p.life;
+        c.globalAlpha = k;
+        if (p.kind === 'dirt') {
+          c.fillStyle = p.color;
+          c.beginPath(); c.arc(p.x, p.y, p.r * k, 0, TAU); c.fill();
+        } else {
+          c.fillStyle = p.color;
+          var s = p.r * k;
+          c.beginPath();
+          c.moveTo(p.x, p.y - s); c.quadraticCurveTo(p.x, p.y, p.x + s, p.y);
+          c.quadraticCurveTo(p.x, p.y, p.x, p.y + s); c.quadraticCurveTo(p.x, p.y, p.x - s, p.y);
+          c.quadraticCurveTo(p.x, p.y, p.x, p.y - s); c.fill();
+        }
+      }
+      c.globalAlpha = 1;
+    }
+  };
+
+  /* ---------------- audio (all synthesised) ---------------- */
+  var audio = R.audio = (function () {
+    var actx = null, master = null, noiseBuf = null, scrubSrc = null, scrubGain = null, muted = false;
+    function ensure() {
+      if (actx) return true;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      actx = new AC();
+      master = actx.createGain(); master.gain.value = muted ? 0 : 0.9; master.connect(actx.destination);
+      var len = actx.sampleRate * 2;
+      noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      scrubSrc = actx.createBufferSource(); scrubSrc.buffer = noiseBuf; scrubSrc.loop = true;
+      var bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 0.7;
+      scrubGain = actx.createGain(); scrubGain.gain.value = 0;
+      scrubSrc.connect(bp); bp.connect(scrubGain); scrubGain.connect(master);
+      scrubSrc.start();
+      return true;
+    }
+    return {
+      init: function () { if (ensure() && actx.state === 'suspended') actx.resume(); },
+      setMuted: function (m) { muted = m; if (master) master.gain.value = m ? 0 : 0.9; },
+      isMuted: function () { return muted; },
+      scrub: function (v) {
+        if (!actx || muted) return;
+        var t = actx.currentTime;
+        scrubGain.gain.cancelScheduledValues(t);
+        scrubGain.gain.setTargetAtTime(Math.min(0.22, v * 0.22), t, 0.05);
+      },
+      silence: function () {
+        if (!actx) return;
+        scrubGain.gain.setTargetAtTime(0, actx.currentTime, 0.08);
+      },
+      blip: function (freq, dur, type, gain) {
+        if (!actx || muted) return;
+        var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+        o.type = type || 'sine'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(gain || 0.12, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + (dur || 0.22));
+        o.connect(g); g.connect(master); o.start(t); o.stop(t + (dur || 0.22) + 0.02);
+      },
+      sparkle: function () {
+        var scale = [880, 1174.7, 1318.5, 1568, 1760, 2093];
+        this.blip(scale[Math.floor(Math.random() * scale.length)], 0.3, 'triangle', 0.07);
+      },
+      tick: function () { this.blip(520 + Math.random() * 60, 0.07, 'square', 0.03); },
+      done: function () {
+        var self = this, notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach(function (n, i) { setTimeout(function () { self.blip(n, 0.4, 'triangle', 0.11); }, i * 90); });
+      },
+      win: function () {
+        var self = this, notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+        notes.forEach(function (n, i) { setTimeout(function () { self.blip(n, 0.55, 'triangle', 0.1); }, i * 110); });
+      }
+    };
+  })();
+
+  /* ---------------- tools ---------------- */
+  function fillRR(c, x, y, w, h, r) {
+    c.beginPath(); util.rrPath(c, x, y, w, h, r); c.fill();
+  }
+
+  R.drawTool = function (c, tool, x, y, ang, alpha) {
+    c.save();
+    c.globalAlpha = alpha === undefined ? 1 : alpha;
+    c.translate(x, y);
+    c.rotate(ang);
+    c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 16; c.shadowOffsetY = 6;
+    c.scale(0.86, 0.86);
+    if (tool === 'squeegee') {
+      c.fillStyle = '#2f3640'; fillRR(c, -30, -8, 60, 66, 18);
+      c.fillStyle = '#1f242c'; fillRR(c, -86, -20, 172, 34, 10);
+      c.fillStyle = '#e8eef5'; fillRR(c, -90, 12, 180, 15, 7);
+    } else if (tool === 'cloth') {
+      var g = c.createLinearGradient(-70, -60, 70, 60);
+      g.addColorStop(0, '#7fd0ff'); g.addColorStop(0.5, '#3f9fe0'); g.addColorStop(1, '#2b74ad');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(-74, -10); c.quadraticCurveTo(-60, -66, 6, -56);
+      c.quadraticCurveTo(74, -46, 76, 10); c.quadraticCurveTo(64, 62, -4, 56);
+      c.quadraticCurveTo(-72, 48, -74, -10); c.closePath(); c.fill();
+      c.shadowColor = 'transparent';
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(-40, -34); c.quadraticCurveTo(0, -6, 42, -26); c.stroke();
+    } else if (tool === 'sponge') {
+      c.fillStyle = '#f5c542'; fillRR(c, -72, -34, 144, 78, 24);
+      c.fillStyle = '#57a05a'; fillRR(c, -72, -42, 144, 26, 14);
+      c.shadowColor = 'transparent';
+      c.fillStyle = 'rgba(120,90,20,.28)';
+      for (var i = 0; i < 16; i++) {
+        c.beginPath();
+        c.arc(-58 + (i * 37) % 116, -14 + ((i * 53) % 42), 2 + (i % 3), 0, TAU); c.fill();
+      }
+    } else if (tool === 'scraper') {
+      c.fillStyle = '#39424d'; fillRR(c, -26, -10, 52, 70, 14);
+      c.fillStyle = '#c9d3dd'; fillRR(c, -80, -30, 160, 26, 6);
+      c.fillStyle = '#8fa0b0'; fillRR(c, -80, -6, 160, 7, 3);
+    } else {
+      c.fillStyle = '#6b4a2a'; fillRR(c, -18, -4, 36, 68, 14);
+      c.fillStyle = '#e8dfc9'; fillRR(c, -66, -48, 132, 50, 12);
+      c.shadowColor = 'transparent';
+      c.strokeStyle = 'rgba(120,100,70,.5)'; c.lineWidth = 3;
+      for (var k = -5; k <= 5; k++) {
+        c.beginPath(); c.moveTo(k * 11, -46); c.lineTo(k * 11, -2); c.stroke();
+      }
+    }
+    c.restore();
+  };
+})(window.R = window.R || {});
+
+</script>
+<script>
+/* RESTORE - object art, materials, dirt recipes and the level list.
+   Everything is drawn procedurally in a 1000x1000 stage space. */
+(function (R) {
+  'use strict';
+
+  var TAU = Math.PI * 2;
+
+  /* ---------- materials ---------- */
+  var MAT = {
+    glass:   { diag: 1, stops: [[0, '#eaf7ff'], [0.4, '#ffffff'], [0.66, '#d3e9ff'], [1, '#f4fbff']] },
+    brass:   { stops: [[0, '#6b4a12'], [0.16, '#d9ae52'], [0.4, '#fff0bd'], [0.62, '#c99a3a'], [0.86, '#8a6118'], [1, '#5d3f0d']] },
+    copper:  { stops: [[0, '#5a2a12'], [0.2, '#c46a2c'], [0.44, '#ffcf9a'], [0.7, '#b1551f'], [1, '#4d220c']] },
+    silver:  { stops: [[0, '#6e7783'], [0.24, '#dfe6ee'], [0.44, '#ffffff'], [0.7, '#b9c3cf'], [1, '#7d8794']] },
+    wood:    { stops: [[0, '#a97a44'], [0.45, '#855726'], [1, '#5a3814']] },
+    ceramic: { stops: [[0, '#ffffff'], [0.45, '#f6f3ec'], [1, '#dcd5c6']] },
+    stone:   { stops: [[0, '#e6ebe7'], [0.5, '#c9d2cc'], [1, '#a9b4ae']] },
+    dark:    { stops: [[0, '#3d434c'], [0.5, '#2b3038'], [1, '#1b1e24']] },
+    paint:   { stops: [[0, '#ffffff'], [1, '#efece4']] }
+  };
+
+  /* ---------- part geometry ---------- */
+  function bbox(p) {
+    if (p.kind === 'rr') return [p.x, p.y, p.x + p.w, p.y + p.h];
+    if (p.kind === 'el' || p.kind === 'ring' || p.kind === 'arc') return [p.cx - p.rx, p.cy - p.ry, p.cx + p.rx, p.cy + p.ry];
+    var xs = [], ys = [], i;
+    for (i = 0; i < p.pts.length; i++) { xs.push(p.pts[i][0]); ys.push(p.pts[i][1]); }
+    return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)];
+  }
+
+  function pathOf(p) {
+    var path = new Path2D(), i;
+    if (p.kind === 'rr') { R.util.rrPath(path, p.x, p.y, p.w, p.h, p.r || 0); return path; }
+    if (p.kind === 'el' || p.kind === 'arc') { path.ellipse(p.cx, p.cy, p.rx, p.ry, p.rot || 0, p.a0 || 0, p.a1 === undefined ? TAU : p.a1); return path; }
+    if (p.kind === 'ring') {
+      path.ellipse(p.cx, p.cy, p.rx, p.ry, 0, 0, TAU);
+      path.ellipse(p.cx, p.cy, p.rx * (p.ir || 0.9), p.ry * (p.ir || 0.9), 0, 0, TAU, true);
+      return path;
+    }
+    for (i = 0; i < p.pts.length; i++) { if (i) path.lineTo(p.pts[i][0], p.pts[i][1]); else path.moveTo(p.pts[i][0], p.pts[i][1]); }
+    if (p.close !== false) path.closePath();
+    return path;
+  }
+
+  function fillMat(ctx, p, b) {
+    var m = MAT[p.mat] || MAT.paint, g;
+    if (m.diag) g = ctx.createLinearGradient(b[0], b[1], b[2], b[3]);
+    else g = ctx.createLinearGradient(b[0], b[1], b[0], b[3]);
+    for (var i = 0; i < m.stops.length; i++) g.addColorStop(m.stops[i][0], m.stops[i][1]);
+    return g;
+  }
+
+  R.buildRegion = function (lv) {
+    var path = new Path2D();
+    for (var i = 0; i < lv.parts.length; i++) if (lv.parts[i].reg) path.addPath(pathOf(lv.parts[i]));
+    return path;
+  };
+
+  R.drawObject = function (ctx, lv) {
+    for (var i = 0; i < lv.parts.length; i++) {
+      var p = lv.parts[i], b = bbox(p), path = pathOf(p);
+      ctx.save();
+      if (p.shadow) { ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14; }
+      if (p.kind === 'arc') {
+        ctx.strokeStyle = p.color || fillMat(ctx, p, b);
+        ctx.lineWidth = p.width || 40;
+        ctx.lineCap = 'round';
+        ctx.stroke(path);
+      } else {
+        ctx.fillStyle = p.color || fillMat(ctx, p, b);
+        ctx.globalAlpha = p.alpha === undefined ? 1 : p.alpha;
+        ctx.fill(path);
+        if (p.stroke) { ctx.globalAlpha = 1; ctx.strokeStyle = p.stroke; ctx.lineWidth = p.sw || 3; ctx.stroke(path); }
+      }
+      ctx.restore();
+    }
+    if (lv.detail) { ctx.save(); lv.detail(ctx); ctx.restore(); }
+  };
+
+  /* ---------- dirt recipes ---------- */
+  var DIRT = {
+    dust: function (ctx, rng, amt, color) {
+      ctx.fillStyle = color; ctx.globalAlpha = 0.34; ctx.fillRect(0, 0, 1000, 1000);
+      ctx.globalAlpha = 0.55;
+      for (var i = 0; i < 1100 * amt; i++) {
+        var r = 2 + rng() * 9;
+        ctx.beginPath(); ctx.arc(rng() * 1000, rng() * 1000, r, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    splats: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var cx = rng() * 1000, cy = rng() * 1000, rad = 18 + rng() * 55;
+        var halo = ctx.createRadialGradient(cx, cy, rad * 0.2, cx, cy, rad * 1.9);
+        halo.addColorStop(0, color); halo.addColorStop(0.55, color); halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo; ctx.globalAlpha = 0.4;
+        ctx.beginPath(); ctx.arc(cx, cy, rad * 1.9, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.4 + rng() * 0.2;
+        ctx.beginPath();
+        for (var a = 0; a < TAU; a += 0.5) {
+          var rr = rad * (0.6 + rng() * 0.5);
+          var x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.9;
+          if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.fill();
+        for (var k = 0; k < 5; k++) {
+          ctx.globalAlpha = 0.35 + rng() * 0.3;
+          ctx.beginPath();
+          ctx.arc(cx + (rng() - 0.5) * rad * 3.2, cy + (rng() - 0.5) * rad * 3.2, 2 + rng() * 6, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    },
+    drips: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var x = rng() * 1000, y = rng() * 700, w = 6 + rng() * 22, h = 90 + rng() * 300;
+        var g = ctx.createLinearGradient(x, y, x, y + h);
+        g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.globalAlpha = 0.68;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + w, y + h * 0.5, x, y + h); ctx.quadraticCurveTo(x - w, y + h * 0.5, x, y); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    rings: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var cx = 180 + rng() * 640, cy = 180 + rng() * 640, r = 45 + rng() * 70;
+        ctx.strokeStyle = color; ctx.globalAlpha = 0.62; ctx.lineWidth = 6 + rng() * 8;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = 0.22; ctx.fillStyle = color;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    crumbs: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var x = rng() * 1000, y = rng() * 1000, s = 3 + rng() * 10;
+        ctx.fillStyle = color; ctx.globalAlpha = 0.68 + rng() * 0.3;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rng() * TAU);
+        ctx.fillRect(-s / 2, -s / 2, s, s * (0.5 + rng())); ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    },
+    smears: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var x = rng() * 1000, y = rng() * 1000, rx = 34 + rng() * 88, ry = 14 + rng() * 34;
+        ctx.save();
+        ctx.translate(x, y); ctx.rotate(rng() * TAU); ctx.scale(rx, ry);
+        var g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, color); g.addColorStop(0.55, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.globalAlpha = 0.55 + rng() * 0.3;
+        ctx.beginPath(); ctx.arc(0, 0, 1, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    },
+    tarnish: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var x = rng() * 1000, y = rng() * 1000, r = 50 + rng() * 130;
+        var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.globalAlpha = 0.75;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    spots: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var x = rng() * 1000, y = rng() * 1000, r = 6 + rng() * 20;
+        ctx.globalAlpha = 0.72; ctx.strokeStyle = color; ctx.lineWidth = 2 + rng() * 3;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = 0.3; ctx.fillStyle = color; ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    crust: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var cx = 140 + rng() * 720, cy = 140 + rng() * 720, rad = 40 + rng() * 85;
+        var halo = ctx.createRadialGradient(cx, cy, rad * 0.1, cx, cy, rad * 2);
+        halo.addColorStop(0, color); halo.addColorStop(0.5, color); halo.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = halo; ctx.globalAlpha = 0.45;
+        ctx.beginPath(); ctx.arc(cx, cy, rad * 2, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.88;
+        ctx.beginPath();
+        for (var a = 0; a < TAU; a += 0.35) {
+          var rr = rad * (0.55 + rng() * 0.5);
+          var x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+          if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    mildew: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var cx = rng() * 1000, cy = rng() * 1000;
+        for (var k = 0; k < 26; k++) {
+          ctx.fillStyle = color; ctx.globalAlpha = 0.45 + rng() * 0.4;
+          ctx.beginPath();
+          ctx.arc(cx + (rng() - 0.5) * 90, cy + (rng() - 0.5) * 90, 2 + rng() * 7, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    },
+    scuffs: function (ctx, rng, n, color) {
+      for (var i = 0; i < n; i++) {
+        var x = rng() * 1000, y = rng() * 1000;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rng() * TAU);
+        ctx.strokeStyle = color; ctx.globalAlpha = 0.6; ctx.lineWidth = 3 + rng() * 5;
+        ctx.beginPath(); ctx.arc(0, 0, 20 + rng() * 50, 0.2, 1.6); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  R.paintDirt = function (ctx, lv, rng) {
+    var d = lv.dirt || [];
+    for (var i = 0; i < d.length; i++) {
+      var rec = d[i], fn = DIRT[rec.fn];
+      if (fn) fn(ctx, rng, (rec.n || 1) * (lv.dirtScale || 1), rec.color);
+    }
+  };
+
+  function cloud(ctx, x, y, s) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    var blobs = [[0, 0, 52], [46, 10, 40], [-46, 12, 38], [22, -22, 34], [-20, -18, 30], [78, 16, 26]];
+    for (var i = 0; i < blobs.length; i++) {
+      var g = ctx.createRadialGradient(x + blobs[i][0] * s, y + blobs[i][1] * s, 1, x + blobs[i][0] * s, y + blobs[i][1] * s, blobs[i][2] * s);
+      g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.7, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x + blobs[i][0] * s, y + blobs[i][1] * s, blobs[i][2] * s, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ---------- helper shapes reused by several objects ---------- */
+  function vasePoints() {
+    // closed vase silhouette: neck at the top, belly in the middle, small foot
+    var left = [[500, 292], [398, 292], [390, 348], [350, 414], [298, 486], [284, 572], [312, 658], [372, 724], [398, 768], [378, 806], [370, 828], [500, 828]];
+    var right = [[630, 828], [622, 806], [602, 768], [628, 724], [688, 658], [716, 572], [702, 486], [650, 414], [610, 348], [602, 292]];
+    return left.concat(right);
+  }
+
+  /* ---------- the levels ---------- */
+  R.LEVELS = [
+    {
+      id: 1, name: 'Window', tool: 'squeegee', mat: 'glass', brush: 96, dirtScale: 0.8, par: 45,
+      bg: ['#3c4453', '#151922'], glow: '#8fd6ff',
+      hint1: 'Wipe the glass clean', hint2: 'Buff it streak-free',
+      parts: [
+        { kind: 'rr', x: 108, y: 88, w: 784, h: 824, r: 26, mat: 'paint', shadow: 1 },
+        { kind: 'rr', x: 148, y: 128, w: 704, h: 744, r: 8, mat: 'glass', reg: 1 },
+        { kind: 'rr', x: 478, y: 128, w: 44, h: 744, r: 4, color: '#efece4' },
+        { kind: 'rr', x: 148, y: 478, w: 704, h: 44, r: 4, color: '#efece4' }
+      ],
+      region: function () {
+        var p = new Path2D();
+        R.util.rrPath(p, 148, 128, 326, 346, 6); R.util.rrPath(p, 526, 128, 326, 346, 6);
+        R.util.rrPath(p, 148, 526, 326, 346, 6); R.util.rrPath(p, 526, 526, 326, 346, 6);
+        return p;
+      },
+      detail: function (ctx) {
+        ctx.save(); ctx.clip(this._region);
+        var sky = ctx.createLinearGradient(0, 128, 0, 872);
+        sky.addColorStop(0, '#3f8fd6'); sky.addColorStop(0.45, '#8cc7ee'); sky.addColorStop(1, '#e6f4fb');
+        ctx.fillStyle = sky; ctx.fillRect(148, 128, 704, 744);
+        var sun = ctx.createRadialGradient(690, 250, 10, 690, 250, 260);
+        sun.addColorStop(0, 'rgba(255,252,224,.95)'); sun.addColorStop(0.25, 'rgba(255,246,196,.5)'); sun.addColorStop(1, 'rgba(255,246,196,0)');
+        ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(690, 250, 260, 0, TAU); ctx.fill();
+        cloud(ctx, 330, 320, 1.15); cloud(ctx, 640, 430, 0.85); cloud(ctx, 480, 250, 0.6);
+        ctx.fillStyle = 'rgba(96,150,120,.55)';
+        ctx.beginPath(); ctx.moveTo(148, 872); ctx.lineTo(148, 760);
+        ctx.quadraticCurveTo(320, 690, 470, 770); ctx.quadraticCurveTo(640, 850, 852, 730);
+        ctx.lineTo(852, 872); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(70,120,96,.5)';
+        ctx.beginPath(); ctx.moveTo(148, 872); ctx.lineTo(148, 812);
+        ctx.quadraticCurveTo(360, 760, 560, 830); ctx.quadraticCurveTo(720, 880, 852, 800);
+        ctx.lineTo(852, 872); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = 'rgba(255,255,255,.30)';
+        ctx.beginPath(); ctx.moveTo(200, 128); ctx.lineTo(320, 128); ctx.lineTo(148, 380); ctx.lineTo(148, 240); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.16)';
+        ctx.beginPath(); ctx.moveTo(620, 872); ctx.lineTo(730, 872); ctx.lineTo(852, 660); ctx.lineTo(852, 770); ctx.closePath(); ctx.fill();
+      },
+      dirt: [{ fn: 'dust', color: '#c9bda6' }, { fn: 'splats', n: 12, color: '#6b5a45' }, { fn: 'drips', n: 14, color: 'rgba(120,105,85,.85)' }, { fn: 'scuffs', n: 10, color: '#4c4238' }],
+      phases: [
+        { mode: 'clean', label: 'Wipe the glass', mul: 1, target: 0.985 },
+        { mode: 'polish', label: 'Buff it streak-free', mul: 0.9, target: 0.82 }
+      ]
+    },
+    {
+      id: 2, name: 'Hall Mirror', tool: 'cloth', mat: 'silver', brush: 88, dirtScale: 0.95, par: 48,
+      bg: ['#3a3a46', '#14141c'], glow: '#cdd8ea',
+      hint1: 'Wipe the mirror', hint2: 'Buff it to a shine',
+      parts: [
+        { kind: 'rr', x: 140, y: 110, w: 720, h: 780, r: 40, mat: 'brass', shadow: 1 },
+        { kind: 'rr', x: 196, y: 166, w: 608, h: 668, r: 26, mat: 'silver', reg: 1 }
+      ],
+      detail: function (ctx) {
+        var g = ctx.createLinearGradient(196, 166, 804, 834);
+        g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.4, 'rgba(196,214,236,.35)');
+        g.addColorStop(0.62, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(150,170,196,.4)');
+        ctx.fillStyle = g; ctx.fillRect(196, 166, 608, 668);
+        ctx.fillStyle = 'rgba(255,255,255,.35)';
+        ctx.beginPath(); ctx.moveTo(240, 166); ctx.lineTo(360, 166); ctx.lineTo(196, 420); ctx.lineTo(196, 300); ctx.closePath(); ctx.fill();
+      },
+      dirt: [{ fn: 'dust', color: '#d8d2c4' }, { fn: 'spots', n: 26, color: '#8f9aa8' }, { fn: 'smears', n: 10, color: '#6c7480' }],
+      phases: [
+        { mode: 'clean', label: 'Wipe the glass', mul: 1, target: 0.98 },
+        { mode: 'polish', label: 'Buff it to a shine', mul: 0.9, target: 0.82 }
+      ]
+    },
+    {
+      id: 3, name: 'Brass Pot', tool: 'cloth', mat: 'brass', brush: 82, dirtScale: 1.05, par: 52,
+      bg: ['#20403f', '#0c1a1c'], glow: '#f2c96a',
+      hint1: 'Polish the brass', hint2: 'Buff it golden',
+      parts: [
+        { kind: 'el', cx: 500, cy: 640, rx: 224, ry: 196, mat: 'brass', reg: 1, shadow: 1 },
+        { kind: 'el', cx: 500, cy: 436, rx: 128, ry: 46, mat: 'brass', reg: 1 },
+        { kind: 'el', cx: 500, cy: 396, rx: 30, ry: 24, mat: 'brass' },
+        { kind: 'el', cx: 500, cy: 470, rx: 150, ry: 60, color: 'rgba(255,248,214,.35)' },
+        { kind: 'el', cx: 500, cy: 840, rx: 230, ry: 40, color: 'rgba(0,0,0,.35)' }
+      ],
+      detail: function (ctx) {
+        ctx.save();
+        ctx.beginPath(); ctx.ellipse(500, 640, 210, 182, 0, 0, TAU); ctx.clip();
+        var g = ctx.createLinearGradient(300, 470, 470, 800);
+        g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.fillRect(280, 450, 220, 380);
+        ctx.restore();
+      },
+      dirt: [{ fn: 'tarnish', n: 12, color: 'rgba(58,44,18,.85)' }, { fn: 'dust', color: '#cbbfa6' }, { fn: 'smears', n: 8, color: '#5d4a2a' }],
+      phases: [
+        { mode: 'clean', label: 'Scrub off the tarnish', mul: 1, target: 0.98 },
+        { mode: 'polish', label: 'Buff it golden', mul: 0.9, target: 0.85 }
+      ]
+    },
+    {
+      id: 4, name: 'Oak Table', tool: 'sponge', mat: 'wood', brush: 78, dirtScale: 1.1, par: 54,
+      bg: ['#2f2b28', '#141110'], glow: '#e0b57a',
+      hint1: 'Scrub the table top', hint2: 'Wax it smooth',
+      parts: [
+        { kind: 'rr', x: 60, y: 300, w: 880, h: 560, r: 26, mat: 'wood', reg: 1, shadow: 1 },
+        { kind: 'rr', x: 60, y: 840, w: 880, h: 66, r: 18, color: '#4a2c10' }
+      ],
+      detail: function (ctx) {
+        ctx.save(); R.util.rrPath(ctx, 60, 300, 880, 560, 26); ctx.clip();
+        ctx.strokeStyle = 'rgba(60,36,12,.35)';
+        for (var i = 0; i < 26; i++) {
+          ctx.lineWidth = 1 + (i % 4);
+          ctx.beginPath();
+          var y = 300 + i * 22;
+          ctx.moveTo(40, y);
+          ctx.bezierCurveTo(300, y - 14, 640, y + 16, 980, y - 6);
+          ctx.stroke();
+        }
+        var g = ctx.createLinearGradient(60, 300, 940, 860);
+        g.addColorStop(0, 'rgba(255,255,255,.16)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)');
+        ctx.fillStyle = g; ctx.fillRect(60, 300, 880, 560);
+        ctx.restore();
+      },
+      dirt: [{ fn: 'crumbs', n: 90, color: '#3a2a16' }, { fn: 'rings', n: 4, color: '#5a3410' }, { fn: 'smears', n: 12, color: '#4b2f14' }, { fn: 'dust', color: '#c9b79a' }],
+      phases: [
+        { mode: 'clean', label: 'Scrub the table top', mul: 1, target: 0.97 },
+        { mode: 'polish', label: 'Wax it smooth', mul: 0.9, target: 0.85 }
+      ]
+    },
+    {
+      id: 5, name: 'Ceramic Plate', tool: 'sponge', mat: 'ceramic', brush: 72, dirtScale: 1.15, par: 58,
+      bg: ['#242a33', '#0e1116'], glow: '#dfe9ff',
+      hint1: 'Wash the plate', hint2: 'Detail the rim', hint3: 'Polish it',
+      parts: [
+        { kind: 'el', cx: 500, cy: 520, rx: 372, ry: 300, mat: 'ceramic', reg: 1, shadow: 1 },
+        { kind: 'el', cx: 500, cy: 520, rx: 286, ry: 216, mat: 'ceramic', alpha: 0.9 },
+        { kind: 'ring', cx: 500, cy: 520, rx: 372, ry: 300, ir: 0.93, color: 'rgba(120,140,180,.45)' }
+      ],
+      detail: function (ctx) {
+        var g = ctx.createLinearGradient(160, 240, 820, 800);
+        g.addColorStop(0, 'rgba(255,255,255,.85)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(120,135,165,.35)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(500, 520, 372, 300, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(90,110,150,.35)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(500, 520, 330, 262, 0, 0, TAU); ctx.stroke();
+      },
+      dirt: [{ fn: 'smears', n: 18, color: '#8a3b1f' }, { fn: 'splats', n: 10, color: '#a2451f' }, { fn: 'crumbs', n: 50, color: '#4a3a22' }],
+      phases: [
+        { mode: 'clean', label: 'Wash the plate', mul: 1, target: 0.90 },
+        { mode: 'clean', label: 'Detail the rim', mul: 0.55, target: 0.992 },
+        { mode: 'polish', label: 'Polish it', mul: 0.85, target: 0.84 }
+      ]
+    },
+    {
+      id: 6, name: 'Copper Pan', tool: 'scraper', mat: 'copper', brush: 66, dirtScale: 1.25, par: 62,
+      bg: ['#3a2320', '#150b0a'], glow: '#ffb066',
+      hint1: 'Scrape off the crust', hint2: 'Detail the edge', hint3: 'Buff the copper',
+      parts: [
+        { kind: 'el', cx: 500, cy: 560, rx: 296, ry: 292, mat: 'copper', reg: 1, shadow: 1 },
+        { kind: 'ring', cx: 500, cy: 560, rx: 296, ry: 292, ir: 0.86, mat: 'copper' },
+        { kind: 'poly', pts: [[770, 520], [960, 470], [960, 560], [772, 610]], mat: 'copper' },
+        { kind: 'el', cx: 500, cy: 560, rx: 250, ry: 246, mat: 'copper', alpha: 0.55 }
+      ],
+      detail: function (ctx) {
+        var g = ctx.createLinearGradient(240, 300, 700, 800);
+        g.addColorStop(0, 'rgba(255,235,205,.6)'); g.addColorStop(0.5, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(500, 560, 290, 286, 0, 0, TAU); ctx.fill();
+      },
+      dirt: [{ fn: 'crust', n: 7, color: '#5a3a1e' }, { fn: 'smears', n: 14, color: '#2c1a0e' }, { fn: 'tarnish', n: 8, color: 'rgba(70,40,20,.7)' }],
+      phases: [
+        { mode: 'clean', label: 'Scrape off the crust', mul: 1, target: 0.88 },
+        { mode: 'clean', label: 'Detail the edge', mul: 0.55, target: 0.992 },
+        { mode: 'polish', label: 'Buff the copper', mul: 0.85, target: 0.85 }
+      ]
+    },
+    {
+      id: 7, name: 'Bathroom Tile', tool: 'brush', mat: 'stone', brush: 62, dirtScale: 1.3, par: 64,
+      bg: ['#2b333a', '#101418'], glow: '#cfe9e3',
+      hint1: 'Scrub the tile', hint2: 'Get the grout', hint3: 'Buff it dry',
+      parts: [
+        { kind: 'rr', x: 80, y: 120, w: 840, h: 760, r: 8, mat: 'stone', reg: 1, shadow: 1 }
+      ],
+      detail: function (ctx) {
+        ctx.strokeStyle = 'rgba(70,82,78,.55)'; ctx.lineWidth = 7;
+        for (var i = 1; i < 4; i++) {
+          ctx.beginPath(); ctx.moveTo(80 + i * 210, 120); ctx.lineTo(80 + i * 210, 880); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(80, 120 + i * 190); ctx.lineTo(920, 120 + i * 190); ctx.stroke();
+        }
+        var g = ctx.createLinearGradient(80, 120, 920, 880);
+        g.addColorStop(0, 'rgba(255,255,255,.28)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)');
+        ctx.fillStyle = g; ctx.fillRect(80, 120, 840, 760);
+      },
+      dirt: [{ fn: 'mildew', n: 10, color: '#2f3d33' }, { fn: 'spots', n: 40, color: '#dfe7e4' }, { fn: 'dust', color: '#c8cfca' }, { fn: 'smears', n: 8, color: '#6d7a74' }],
+      phases: [
+        { mode: 'clean', label: 'Scrub the tile', mul: 1, target: 0.86 },
+        { mode: 'clean', label: 'Get the grout', mul: 0.5, target: 0.992 },
+        { mode: 'polish', label: 'Buff it dry', mul: 0.8, target: 0.86 }
+      ]
+    },
+    {
+      id: 8, name: 'Silver Tray', tool: 'cloth', mat: 'silver', brush: 58, dirtScale: 1.35, par: 66,
+      bg: ['#1f2733', '#0b0f14'], glow: '#dbe7f7',
+      hint1: 'Polish the silver', hint2: 'Reach the corners', hint3: 'Buff it bright',
+      parts: [
+        { kind: 'rr', x: 130, y: 320, w: 740, h: 500, r: 70, mat: 'silver', reg: 1, shadow: 1, stroke: 'rgba(255,255,255,.65)', sw: 4 },
+        { kind: 'rr', x: 178, y: 362, w: 644, h: 416, r: 54, color: 'rgba(120,140,170,.30)' },
+        { kind: 'rr', x: 196, y: 380, w: 608, h: 380, r: 44, mat: 'silver' }
+      ],
+      detail: function (ctx) {
+        var g = ctx.createLinearGradient(130, 320, 870, 820);
+        g.addColorStop(0, 'rgba(255,255,255,.7)'); g.addColorStop(0.4, 'rgba(255,255,255,.05)');
+        g.addColorStop(0.65, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(120,140,170,.35)');
+        ctx.fillStyle = g; ctx.beginPath(); R.util.rrPath(ctx, 130, 320, 740, 500, 70); ctx.fill();
+      },
+      dirt: [{ fn: 'tarnish', n: 16, color: 'rgba(40,44,50,.85)' }, { fn: 'spots', n: 34, color: '#8c97a6' }, { fn: 'smears', n: 10, color: '#3c434d' }],
+      phases: [
+        { mode: 'clean', label: 'Polish the silver', mul: 1, target: 0.86 },
+        { mode: 'clean', label: 'Reach the corners', mul: 0.5, target: 0.992 },
+        { mode: 'polish', label: 'Buff it bright', mul: 0.8, target: 0.87 }
+      ]
+    },
+    {
+      id: 9, name: 'Car Headlight', tool: 'cloth', mat: 'glass', brush: 54, dirtScale: 1.4, par: 68,
+      bg: ['#20242b', '#0a0c10'], glow: '#fff3c4',
+      hint1: 'Clear the headlight', hint2: 'Work the edges', hint3: 'Buff it clear',
+      parts: [
+        { kind: 'el', cx: 500, cy: 500, rx: 340, ry: 304, mat: 'glass', reg: 1, shadow: 1 },
+        { kind: 'ring', cx: 500, cy: 500, rx: 340, ry: 304, ir: 0.88, color: 'rgba(226,236,246,.85)' },
+        { kind: 'el', cx: 500, cy: 500, rx: 292, ry: 258, color: 'rgba(210,224,240,.35)' },
+        { kind: 'ring', cx: 500, cy: 500, rx: 292, ry: 258, ir: 0.86, color: 'rgba(190,206,226,.55)' },
+        { kind: 'el', cx: 500, cy: 500, rx: 186, ry: 162, color: 'rgba(255,255,255,.35)' },
+        { kind: 'el', cx: 500, cy: 500, rx: 104, ry: 92, color: 'rgba(255,252,232,.9)' }
+      ],
+      detail: function (ctx) {
+        var g = ctx.createRadialGradient(430, 430, 30, 500, 500, 340);
+        g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.55, 'rgba(255,255,255,.15)'); g.addColorStop(1, 'rgba(120,150,190,.25)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(500, 500, 336, 300, 0, 0, TAU); ctx.fill();
+      },
+      dirt: [{ fn: 'tarnish', n: 14, color: 'rgba(190,170,90,.85)' }, { fn: 'spots', n: 40, color: '#6f6250' }, { fn: 'splats', n: 8, color: '#3b3a2c' }],
+      phases: [
+        { mode: 'clean', label: 'Clear the headlight', mul: 1, target: 0.85 },
+        { mode: 'clean', label: 'Work the edges', mul: 0.48, target: 0.993 },
+        { mode: 'polish', label: 'Buff it clear', mul: 0.78, target: 0.88 }
+      ]
+    },
+    {
+      id: 10, name: 'Chrome Faucet', tool: 'brush', mat: 'silver', brush: 50, dirtScale: 1.45, par: 72,
+      bg: ['#1c2a30', '#080f13'], glow: '#bfe8f2',
+      hint1: 'Scrub off the limescale', hint2: 'Get into the neck', hint3: 'Buff the chrome',
+      parts: [
+        { kind: 'el', cx: 500, cy: 812, rx: 176, ry: 58, mat: 'silver', shadow: 1 },
+        { kind: 'rr', x: 468, y: 500, w: 64, h: 310, r: 28, mat: 'silver', reg: 1 },
+        { kind: 'arc', cx: 500, cy: 500, rx: 104, ry: 104, a0: Math.PI, a1: Math.PI * 1.5, width: 62, color: '#cfd8e2' },
+        { kind: 'rr', x: 556, y: 442, w: 172, h: 62, r: 28, mat: 'silver', reg: 1 }
+      ],
+      region: function () {
+        var p = new Path2D();
+        R.util.rrPath(p, 468, 500, 64, 310, 28);
+        R.util.rrPath(p, 556, 442, 172, 62, 28);
+        R.util.rrPath(p, 420, 430, 190, 110, 46);
+        return p;
+      },
+      detail: function (ctx) {
+        ctx.save(); ctx.clip(this._region);
+        var g = ctx.createLinearGradient(400, 380, 700, 800);
+        g.addColorStop(0, 'rgba(255,255,255,.6)'); g.addColorStop(0.5, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(150,170,190,.4)');
+        ctx.fillStyle = g; ctx.fillRect(380, 360, 380, 460);
+        ctx.restore();
+      },
+      dirt: [{ fn: 'spots', n: 70, color: '#eef3f6' }, { fn: 'tarnish', n: 10, color: 'rgba(150,160,150,.8)' }, { fn: 'smears', n: 12, color: '#5c6b70' }],
+      phases: [
+        { mode: 'clean', label: 'Scrub off the limescale', mul: 1, target: 0.84 },
+        { mode: 'clean', label: 'Get into the neck', mul: 0.46, target: 0.993 },
+        { mode: 'polish', label: 'Buff the chrome', mul: 0.76, target: 0.88 }
+      ]
+    },
+    {
+      id: 11, name: 'Vintage Clock', tool: 'cloth', mat: 'brass', brush: 46, dirtScale: 1.5, par: 78,
+      bg: ['#2a2620', '#100d0a'], glow: '#f4d78a',
+      hint1: 'Clean the clock face', hint2: 'Reach the numerals', hint3: 'Buff the glass',
+      parts: [
+        { kind: 'el', cx: 500, cy: 500, rx: 320, ry: 320, mat: 'brass', shadow: 1 },
+        { kind: 'el', cx: 500, cy: 500, rx: 252, ry: 252, mat: 'ceramic', reg: 1 },
+        { kind: 'ring', cx: 500, cy: 500, rx: 320, ry: 320, ir: 0.8, mat: 'brass' }
+      ],
+      detail: function (ctx) {
+        ctx.strokeStyle = 'rgba(60,50,35,.85)'; ctx.lineWidth = 5;
+        for (var i = 0; i < 12; i++) {
+          var a = (i / 12) * TAU, r1 = 214, r2 = i % 3 === 0 ? 186 : 200;
+          ctx.beginPath();
+          ctx.moveTo(500 + Math.cos(a) * r1, 500 + Math.sin(a) * r1);
+          ctx.lineTo(500 + Math.cos(a) * r2, 500 + Math.sin(a) * r2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(40,35,28,.9)'; ctx.lineCap = 'round';
+        ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(500, 500); ctx.lineTo(500, 356); ctx.stroke();
+        ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(500, 500); ctx.lineTo(624, 552); ctx.stroke();
+        ctx.fillStyle = 'rgba(60,50,35,.9)'; ctx.beginPath(); ctx.arc(500, 500, 16, 0, TAU); ctx.fill();
+        var g = ctx.createLinearGradient(300, 300, 700, 700);
+        g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(140,120,80,.3)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(500, 500, 252, 0, TAU); ctx.fill();
+      },
+      dirt: [{ fn: 'dust', color: '#cbbb9a' }, { fn: 'tarnish', n: 12, color: 'rgba(60,48,24,.9)' }, { fn: 'spots', n: 46, color: '#8a7c60' }],
+      phases: [
+        { mode: 'clean', label: 'Clean the clock face', mul: 1, target: 0.82 },
+        { mode: 'clean', label: 'Reach the numerals', mul: 0.44, target: 0.993 },
+        { mode: 'polish', label: 'Buff the glass', mul: 0.74, target: 0.89 }
+      ]
+    },
+    {
+      id: 12, name: 'Antique Vase', tool: 'cloth', mat: 'ceramic', brush: 42, dirtScale: 1.7, par: 90,
+      bg: ['#2c2436', '#0d0a12'], glow: '#e6d6ff',
+      hint1: 'Wash off the grime', hint2: 'Detail the neck', hint3: 'Buff the glaze',
+      parts: [
+        { kind: 'poly', pts: vasePoints(), mat: 'ceramic', reg: 1, shadow: 1 },
+        { kind: 'ring', cx: 500, cy: 328, rx: 150, ry: 34, ir: 0.55, color: 'rgba(120,110,140,.35)' }
+      ],
+      detail: function (ctx) {
+        ctx.save(); ctx.clip(pathOf({ kind: 'poly', pts: vasePoints() }));
+        var g = ctx.createLinearGradient(330, 300, 700, 860);
+        g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(0.35, 'rgba(255,255,255,.05)');
+        g.addColorStop(0.7, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(90,80,110,.35)');
+        ctx.fillStyle = g; ctx.fillRect(300, 280, 420, 600);
+        ctx.strokeStyle = 'rgba(90,80,110,.3)'; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.ellipse(500, 470, 168, 60, 0, 0, TAU); ctx.stroke();
+        ctx.restore();
+      },
+      dirt: [{ fn: 'dust', color: '#b6a892' }, { fn: 'crust', n: 8, color: '#4a3f30' }, { fn: 'mildew', n: 8, color: '#3a4038' }, { fn: 'smears', n: 14, color: '#5a4c3a' }, { fn: 'spots', n: 30, color: '#8e8270' }],
+      phases: [
+        { mode: 'clean', label: 'Wash off the grime', mul: 1, target: 0.78 },
+        { mode: 'clean', label: 'Detail the neck', mul: 0.42, target: 0.994 },
+        { mode: 'polish', label: 'Buff the glaze', mul: 0.72, target: 0.9 }
+      ]
+    }
+  ];
+
+  // resolve per-level region path (explicit override wins)
+  R.LEVELS.forEach(function (lv) {
+    lv._region = lv.region ? lv.region() : R.buildRegion(lv);
+    delete lv.region;
+  });
+})(window.R = window.R || {});
+
+</script>
+<script>
+/* RESTORE - game flow, input, HUD */
+(function (R) {
+  'use strict';
+  var TAU = Math.PI * 2;
+  var util = R.util, masks = R.masks, fx = R.fx, audio = R.audio, stage = R.stage, ctx = stage.ctx;
+  var LEVELS = R.LEVELS;
+  var SAVE_KEY = 'restore.v1';
+
+  var save = { unlocked: 1, best: {}, stars: {}, muted: false, plays: 0 };
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (raw) { var p = JSON.parse(raw); for (var k in p) save[k] = p[k]; }
+  } catch (e) { }
+  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { } }
+
+  var state = {
+    mode: 'title',        // title | play | done | all
+    levelIndex: 0,
+    phaseIndex: 0,
+    progress: 0,
+    levelStart: 0,
+    pausedAt: 0,
+    levelTime: 0,
+    sweep: -1,
+    hintT: 0,
+    lastInput: 0
+  };
+
+  var pointer = { active: false, x: 500, y: 500, tx: 500, ty: 500, ang: 0, speed: 0, type: 'mouse', seen: false };
+
+  /* ---------------- DOM ---------------- */
+  var el = {
+    hud: document.getElementById('hud'),
+    levelTag: document.getElementById('levelTag'),
+    step: document.getElementById('step'),
+    bar: document.getElementById('bar'),
+    fill: document.getElementById('fill'),
+    pct: document.getElementById('pct'),
+    timer: document.getElementById('timer'),
+    mute: document.getElementById('mute'),
+    back: document.getElementById('back'),
+    overlay: document.getElementById('overlay'),
+    card: document.getElementById('card'),
+    toast: document.getElementById('toast')
+  };
+
+  audio.setMuted(!!save.muted);
+  el.mute.textContent = save.muted ? '🔇' : '🔊';
+
+  /* ---------------- helpers ---------------- */
+  function fmt(t) {
+    t = Math.max(0, t);
+    var m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function starsFor(t, par) { return t <= par * 0.9 ? 3 : t <= par * 1.25 ? 2 : 1; }
+  function starsMark(n) {
+    var out = '';
+    for (var i = 0; i < 3; i++) out += '<span class="star' + (i < n ? ' on' : '') + '">★</span>';
+    return out;
+  }
+
+  /* ---------------- overlay screens ---------------- */
+  function setCard(html, cls) {
+    el.card.className = 'card ' + (cls || '');
+    el.card.innerHTML = html;
+    el.overlay.classList.add('show');
+  }
+  function hideCard() { el.overlay.classList.remove('show'); }
+
+  function titleScreen() {
+    state.mode = 'title';
+    el.hud.classList.add('hide');
+    var total = 0;
+    for (var i = 1; i <= LEVELS.length; i++) total += save.stars[i] || 0;
+    setCard(
+      '<div class="logo">RESTORE</div>' +
+      '<div class="tag">Wipe. Scrub. Polish. Bring it back to new.</div>' +
+      '<div class="row"><button class="btn primary" data-act="play">PLAY</button>' +
+      '<button class="btn" data-act="levels">LEVELS</button></div>' +
+      '<div class="meta">' + LEVELS.length + ' objects · ' + total + ' / ' + (LEVELS.length * 3) + ' ★</div>', 'title');
+  }
+
+  function levelsScreen() {
+    var html = '<div class="h2">Pick an object</div><div class="grid">';
+    for (var i = 0; i < LEVELS.length; i++) {
+      var n = i + 1, locked = n > save.unlocked;
+      html += '<button class="lvl' + (locked ? ' locked' : '') + '" data-act="lvl" data-n="' + n + '">' +
+        '<b>' + n + '</b><span>' + (locked ? '🔒' : LEVELS[i].name) + '</span>' +
+        (save.stars[n] ? '<em>' + '★'.repeat(save.stars[n]) + '</em>' : '<em>&nbsp;</em>') + '</button>';
+    }
+    html += '</div><button class="btn wide" data-act="home">BACK</button>';
+    setCard(html, 'levels');
+  }
+
+  function levelDoneScreen(res) {
+    state.mode = 'done';
+    var nextIdx = state.levelIndex + 1;
+    var html = '<div class="h2">Restored</div>' +
+      '<div class="objname">' + LEVELS[state.levelIndex].name + '</div>' +
+      '<div class="stars">' + starsMark(res.stars) + '</div>' +
+      '<div class="meta">' + fmt(res.time) + ' · target ' + fmt(LEVELS[state.levelIndex].par) +
+      (res.best ? ' · best ' + fmt(res.best) : '') + '</div>';
+    if (res.newBest) html += '<div class="newbest">New best time</div>';
+    html += '<div class="row">' +
+      (nextIdx < LEVELS.length
+        ? '<button class="btn primary" data-act="next">NEXT OBJECT</button>'
+        : '<button class="btn primary" data-act="finish">FINISH</button>') +
+      '<button class="btn" data-act="retry">RETRY</button></div>';
+    setCard(html, 'done');
+    audio.done();
+  }
+
+  function allDoneScreen() {
+    state.mode = 'all';
+    var total = 0, html = '<div class="logo small">ALL RESTORED</div>';
+    for (var i = 1; i <= LEVELS.length; i++) total += save.stars[i] || 0;
+    html += '<div class="meta">' + total + ' / ' + (LEVELS.length * 3) + ' ★ earned</div>';
+    html += '<div class="bestlist">';
+    for (var j = 0; j < LEVELS.length; j++) {
+      var n = j + 1;
+      html += '<div class="brow"><span>' + n + '. ' + LEVELS[j].name + '</span><b>' +
+        (save.best[n] ? fmt(save.best[n]) : '—') + '</b></div>';
+    }
+    html += '</div><div class="row"><button class="btn primary" data-act="replay">PLAY AGAIN</button>' +
+      '<button class="btn" data-act="levels">LEVELS</button></div>';
+    setCard(html, 'alldone');
+    audio.win();
+  }
+
+  el.overlay.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    audio.init();
+    if (act === 'play') startLevel(save.unlocked > LEVELS.length ? 0 : Math.min(save.unlocked - 1, LEVELS.length - 1));
+    else if (act === 'levels') levelsScreen();
+    else if (act === 'home') titleScreen();
+    else if (act === 'lvl') {
+      var n = parseInt(b.getAttribute('data-n'), 10);
+      if (n <= save.unlocked) startLevel(n - 1);
+    }
+    else if (act === 'next') startLevel(state.levelIndex + 1);
+    else if (act === 'retry') startLevel(state.levelIndex);
+    else if (act === 'finish') allDoneScreen();
+    else if (act === 'replay') startLevel(0);
+  });
+
+  /* ---------------- level flow ---------------- */
+  function startLevel(idx) {
+    idx = util.clamp(idx, 0, LEVELS.length - 1);
+    state.levelIndex = idx;
+    state.phaseIndex = 0;
+    state.progress = 0;
+    state.mode = 'play';
+    state.levelTime = 0;
+    state.sweep = -1;
+    state.hintT = 0;
+    state.lastInput = performance.now();
+    var lv = LEVELS[idx];
+    masks.init(lv);
+    fx.reset();
+    pointer.active = false;
+    pointer.x = pointer.tx = 500;
+    pointer.y = pointer.ty = 430;
+    hideCard();
+    el.hud.classList.remove('hide');
+    updateHud();
+    toast(lv.phases[0].label);
+    state.levelStart = performance.now();
+    if (lv.phases[0].mode === 'polish') { /* not used, every level starts dirty */ }
+  }
+
+  function currentPhase() { return LEVELS[state.levelIndex].phases[state.phaseIndex]; }
+
+  function toast(txt) {
+    el.toast.textContent = txt;
+    el.toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { el.toast.classList.remove('show'); }, 1600);
+  }
+
+  function updateHud() {
+    var lv = LEVELS[state.levelIndex], ph = currentPhase();
+    el.levelTag.textContent = 'LEVEL ' + lv.id + ' / ' + LEVELS.length + ' · ' + lv.name.toUpperCase();
+    el.step.textContent = ph ? ph.label : '';
+    var pct = Math.round(state.progress * 100);
+    el.pct.textContent = pct + '%';
+    el.fill.style.width = (state.progress * 100).toFixed(1) + '%';
+    var target = ph ? ph.target : 1;
+    el.fill.classList.toggle('near', state.progress >= target * 0.85);
+  }
+
+  function nextPhase() {
+    var lv = LEVELS[state.levelIndex];
+    state.phaseIndex++;
+    state.progress = 0;
+    if (state.phaseIndex >= lv.phases.length) { finishLevel(); return; }
+    var ph = currentPhase();
+    if (ph.mode === 'polish') {
+      state.sweep = 0;
+      audio.sparkle();
+    }
+    toast(ph.label);
+    updateHud();
+  }
+
+  function finishLevel() {
+    var lv = LEVELS[state.levelIndex];
+    var t = state.levelTime;
+    var stars = starsFor(t, lv.par);
+    var n = lv.id;
+    var prevBest = save.best[n];
+    var newBest = !prevBest || t < prevBest;
+    if (newBest) save.best[n] = t;
+    save.stars[n] = Math.max(save.stars[n] || 0, stars);
+    save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, n + 1));
+    save.plays = (save.plays || 0) + 1;
+    persist();
+    state.mode = 'done';
+    fx.burst(500, 480, 70);
+    setTimeout(function () { levelDoneScreen({ time: t, stars: stars, best: save.best[n], newBest: newBest }); }, 520);
+    audio.done();
+  }
+
+  /* ---------------- input ---------------- */
+  function stamp(x, y, ph, lv) {
+    var r = lv.brush * ph.mul;
+    if (ph.mode === 'clean') {
+      masks.erase(x, y, r, 0.62);
+    } else {
+      masks.paintShine(x, y, r, 0.42);
+    }
+  }
+
+  function strokeTo(pt, ph, lv) {
+    var dx = pt.x - pointer.x, dy = pt.y - pointer.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var r = lv.brush * ph.mul;
+    var step = Math.max(6, r * 0.26);
+    var n = Math.min(64, Math.max(1, Math.ceil(dist / step)));
+    for (var i = 1; i <= n; i++) {
+      var x = pointer.x + dx * (i / n), y = pointer.y + dy * (i / n);
+      stamp(x, y, ph, lv);
+    }
+    if (dist > 4) {
+      if (ph.mode === 'clean') fx.dirt(pt.x, pt.y, lv.dirtColor || '#3a3026', dist > 30 ? 3 : 1);
+      else if (Math.random() < 0.4) fx.sparkle(pt.x, pt.y, 1);
+    }
+    pointer.x = pt.x; pointer.y = pt.y;
+    pointer.ang = Math.atan2(dy, dx);
+    pointer.speed = dist;
+    if (pointer.speed > 2) {
+      audio.scrub(Math.min(1, pointer.speed / 45));
+      if (Math.random() < 0.08) audio.tick();
+      if (navigator.vibrate && Math.random() < 0.12) navigator.vibrate(6);
+    }
+  }
+
+  function onDown(e) {
+    audio.init();
+    if (state.mode !== 'play') return;
+    pointer.active = true;
+    pointer.seen = true;
+    pointer.type = e.pointerType || 'mouse';
+    var p = stage.toStage(e.clientX, e.clientY);
+    pointer.x = p.x; pointer.y = p.y;
+    pointer.tx = p.x; pointer.ty = p.y;
+    state.lastInput = performance.now();
+    state.hintT = 0;
+    var ph = currentPhase(), lv = LEVELS[state.levelIndex];
+    stamp(p.x, p.y, ph, lv);
+    if (e.target.setPointerCapture) { try { e.target.setPointerCapture(e.pointerId); } catch (err) { } }
+    e.preventDefault();
+  }
+
+  function onMove(e) {
+    var p = stage.toStage(e.clientX, e.clientY);
+    pointer.tx = p.x; pointer.ty = p.y;
+    pointer.seen = true;
+    if (!pointer.active || state.mode !== 'play') return;
+    state.lastInput = performance.now();
+    state.hintT = 0;
+    strokeTo(p, currentPhase(), LEVELS[state.levelIndex]);
+    e.preventDefault();
+  }
+
+  function onUp() {
+    if (!pointer.active) return;
+    pointer.active = false;
+    audio.silence();
+  }
+
+  var cvs = stage.canvas;
+  cvs.addEventListener('pointerdown', onDown);
+  cvs.addEventListener('pointermove', onMove, { passive: false });
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  cvs.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ---------------- main loop ---------------- */
+  var last = performance.now(), sampleT = 0;
+
+  function update(dt, now) {
+    fx.update(dt);
+    // tool easing
+    if (state.mode === 'play') {
+      state.levelTime = (now - state.levelStart) / 1000;
+      el.timer.textContent = fmt(state.levelTime);
+      el.timer.classList.toggle('over', state.levelTime > LEVELS[state.levelIndex].par);
+      if (now - state.lastInput > 2600) state.hintT += dt;
+      else state.hintT = 0;
+    }
+    if (state.sweep >= 0) {
+      state.sweep += dt * 0.9;
+      if (state.sweep > 1.4) state.sweep = -1;
+    }
+    if (state.mode === 'play' && now - sampleT > 110) {
+      sampleT = now;
+      var ph = currentPhase();
+      if (!ph) return;
+      var p = ph.mode === 'clean' ? masks.dirtProgress() : masks.shineProgress();
+      state.progress = Math.max(state.progress, p);
+      if (ph.mode === 'clean' && p >= ph.target) {
+        masks.clearRest(LEVELS[state.levelIndex]);
+        state.progress = 1;
+      }
+      updateHud();
+      if (state.progress >= ph.target) {
+        if (ph.mode === 'clean') {
+          state.progress = 1;
+          fx.sparkle(500, 500, 10);
+          audio.sparkle();
+        }
+        setTimeout(nextPhase, 260);
+        state.mode = 'wait';
+        setTimeout(function () { if (state.mode === 'wait') state.mode = 'play'; }, 280);
+      }
+    }
+  }
+
+  function drawHint() {
+    var lv = LEVELS[state.levelIndex];
+    var t = performance.now() / 1000;
+    var cx = 500 + Math.cos(t * 1.6) * 210, cy = 500 + Math.sin(t * 1.6) * 150;
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 5);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(cx, cy, 46, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(cx, cy, 12, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  function render() {
+    var lv = LEVELS[state.levelIndex];
+    R.drawBackdrop(lv);
+    stage.begin();
+    // object
+    R.drawObject(ctx, lv);
+    // grime
+    ctx.globalAlpha = 1;
+    ctx.drawImage(masks.grime, 0, 0, stage.SIZE, stage.SIZE);
+    // shine
+    if (state.phaseIndex > 0 || (lv.phases[0] && lv.phases[0].mode === 'polish')) {
+      ctx.globalCompositeOperation = 'screen';
+      ctx.drawImage(masks.shine, 0, 0, stage.SIZE, stage.SIZE);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // finishing sweep
+    if (state.sweep >= 0 && state.sweep <= 1) {
+      var s = state.sweep;
+      ctx.save();
+      ctx.clip(lv._region);
+      var g = ctx.createLinearGradient(0, -200 + s * 1400, 0, 60 + s * 1400);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, 'rgba(255,255,255,.55)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 1000, 1000);
+      ctx.restore();
+    }
+    fx.draw(ctx);
+    if (state.mode === 'play' && state.hintT > 0.8) drawHint();
+    if (state.mode === 'play' && pointer.seen) {
+      var offx = pointer.type === 'touch' ? 0 : 34;
+      var offy = pointer.type === 'touch' ? -96 : -40;
+      R.drawTool(ctx, lv.tool, pointer.tx + offx, pointer.ty + offy, pointer.active ? pointer.ang * 0.12 : 0, pointer.active ? 0.95 : 0.5);
+    }
+    stage.end();
+  }
+
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (state.mode !== 'title' && state.mode !== 'all') update(dt, now);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      audio.silence();
+      state.pausedAt = performance.now();
+    } else if (state.pausedAt) {
+      state.levelStart += performance.now() - state.pausedAt;
+      state.pausedAt = 0;
+      last = performance.now();
+    }
+  });
+
+  el.mute.addEventListener('click', function () {
+    save.muted = !save.muted;
+    audio.setMuted(save.muted);
+    el.mute.textContent = save.muted ? '🔇' : '🔊';
+    persist();
+    audio.init();
+  });
+  el.back.addEventListener('click', function () {
+    if (state.mode === 'play' || state.mode === 'wait') { state.mode = 'title'; titleScreen(); }
+    else titleScreen();
+  });
+
+  /* ---------------- YouTube Playables integration point ----------------
+     Everything below is the single place the Playables SDK plugs in.
+     The game already exposes the three hooks the SDK needs:
+       first frame painted   -> call yt.game.firstFrameReady()
+       interactive           -> call yt.game.gameReady()
+       pause / resume        -> R.Playables.pause() / .resume()
+     Cloud save goes through R.Playables.save()/load() (localStorage today).
+  ------------------------------------------------------------------- */
+  R.Playables = {
+    ready: false,
+    init: function () {
+      // <script src="https://www.youtube.com/game_api/v1"></script> would be loaded in index.html
+      if (window.ytgame && window.ytgame.game) {
+        this.ready = true;
+        try {
+          ytgame.game.firstFrameReady();
+          ytgame.game.gameReady();
+          ytgame.game.onPause = function () { R.Playables.pause(); };
+          ytgame.game.onResume = function () { R.Playables.resume(); };
+          if (ytgame.game.isAudioEnabled) audio.setMuted(!ytgame.game.isAudioEnabled());
+        } catch (e) { }
+      }
+    },
+    pause: function () { audio.silence(); state.pausedAt = performance.now(); },
+    resume: function () {
+      if (state.pausedAt) { state.levelStart += performance.now() - state.pausedAt; state.pausedAt = 0; }
+      last = performance.now();
+    },
+    save: function () { persist(); },
+    load: function () { return save; }
+  };
+  R.Playables.init();
+
+  /* ---------------- boot ---------------- */
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('level')) {
+    var n = parseInt(qs.get('level'), 10);
+    if (n >= 1 && n <= LEVELS.length) { startLevel(n - 1); }
+    else titleScreen();
+  } else {
+    titleScreen();
+  }
+  requestAnimationFrame(frame);
+
+  window.__game = {
+    state: state, save: save, levels: LEVELS, masks: masks,
+    startLevel: startLevel, phase: currentPhase
+  };
+})(window.R = window.R || {});
+
+</script>
+</body>
+</html>
