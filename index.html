@@ -195,10 +195,10 @@ html, body {
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
-    var s = Math.min(w / STAGE, (h * 0.80) / STAGE);
+    var s = Math.min((w * 1.02) / STAGE, (h * 0.74) / STAGE);
     view.scale = s;
     view.ox = (w - STAGE * s) / 2;
-    view.oy = (h - STAGE * s) / 2 - h * 0.02;
+    view.oy = (h - STAGE * s) / 2 - h * 0.05;
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
