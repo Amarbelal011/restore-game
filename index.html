@@ -187,6 +187,8 @@ html, body {
   var ctx = canvas.getContext('2d');
   var view = { w: 0, h: 0, scale: 1, ox: 0, oy: 0, dpr: 1 };
 
+  var currentLevel = null;
+
   function resize() {
     var w = window.innerWidth, h = window.innerHeight;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -195,10 +197,20 @@ html, body {
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + 'px';
     canvas.style.height = h + 'px';
-    var s = Math.min((w * 1.02) / STAGE, (h * 0.80) / STAGE);
+    var b = currentLevel && currentLevel._bbox ? currentLevel._bbox : [0, 0, STAGE, STAGE];
+    var hudEl = document.getElementById('hud');
+    var hudH = hudEl ? hudEl.offsetHeight : 0;
+    if (!hudH || hudEl.classList.contains('hide')) hudH = Math.min(96, h * 0.14);
+    var padX = Math.max(8, w * 0.02);
+    var padTop = hudH + Math.max(8, h * 0.015);
+    var padBot = Math.max(16, h * 0.035);
+    var availW = Math.max(60, w - padX * 2);
+    var availH = Math.max(60, h - padTop - padBot);
+    var bw = Math.max(1, b[2] - b[0]), bh = Math.max(1, b[3] - b[1]);
+    var s = Math.min(availW / bw, availH / bh);
     view.scale = s;
-    view.ox = (w - STAGE * s) / 2;
-    view.oy = (h - STAGE * s) / 2 - h * 0.05;
+    view.ox = padX + (availW - bw * s) / 2 - b[0] * s;
+    view.oy = padTop + (availH - bh * s) * 0.44 - b[1] * s;
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
@@ -215,7 +227,8 @@ html, body {
       ctx.scale(view.scale, view.scale);
     },
     end: function () { ctx.setTransform(1, 0, 0, 1, 0, 0); },
-    resize: resize
+    resize: resize,
+    setLevel: function (lv) { currentLevel = lv || null; resize(); }
   };
 
   R.drawBackdrop = function (lv) {
@@ -224,9 +237,42 @@ html, body {
     var g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, lv.bg[0]); g.addColorStop(1, lv.bg[1]);
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    var rg = ctx.createRadialGradient(w / 2, h * 0.42, 0, w / 2, h * 0.42, Math.max(w, h) * 0.62);
-    rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+
+    // object rect in screen space
+    var b = lv && lv._bbox ? lv._bbox : [0, 0, STAGE, STAGE];
+    var sx = b[0] * view.scale + view.ox, sy = b[1] * view.scale + view.oy;
+    var sw = (b[2] - b[0]) * view.scale, sh = (b[3] - b[1]) * view.scale;
+    var cx = sx + sw / 2, bottom = sy + sh;
+
+    // soft pool of light behind the object
+    var rg = ctx.createRadialGradient(cx, sy + sh * 0.45, 0, cx, sy + sh * 0.45, Math.max(sw, sh) * 0.95);
+    rg.addColorStop(0, 'rgba(255,255,255,.12)'); rg.addColorStop(0.55, 'rgba(255,255,255,.04)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = rg; ctx.fillRect(0, 0, w, h);
+
+    // surface the object sits on
+    var floorY = bottom - sh * 0.03;
+    var fg = ctx.createLinearGradient(0, floorY, 0, h);
+    fg.addColorStop(0, 'rgba(255,255,255,.05)');
+    fg.addColorStop(0.35, 'rgba(0,0,0,.10)');
+    fg.addColorStop(1, 'rgba(0,0,0,.28)');
+    ctx.fillStyle = fg; ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.fillStyle = 'rgba(255,255,255,.06)';
+    ctx.fillRect(0, floorY - 1, w, 1.5);
+
+    // contact shadow under the object
+    var shg = ctx.createRadialGradient(cx, bottom, 0, cx, bottom, sw * 0.62);
+    shg.addColorStop(0, 'rgba(0,0,0,.42)'); shg.addColorStop(0.6, 'rgba(0,0,0,.18)'); shg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.translate(cx, bottom);
+    ctx.scale(1, 0.16);
+    ctx.fillStyle = shg;
+    ctx.beginPath(); ctx.arc(0, 0, sw * 0.62, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // vignette
+    var vg = ctx.createRadialGradient(cx, sy + sh * 0.45, Math.min(w, h) * 0.25, cx, sy + sh * 0.45, Math.max(w, h) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
   };
 
   /* ---------------- masks ---------------- */
@@ -848,23 +894,23 @@ html, body {
       bg: ['#2f2b28', '#141110'], glow: '#e0b57a',
       hint1: 'Scrub the table top', hint2: 'Wax it smooth',
       parts: [
-        { kind: 'rr', x: 60, y: 300, w: 880, h: 560, r: 26, mat: 'wood', reg: 1, shadow: 1 },
-        { kind: 'rr', x: 60, y: 840, w: 880, h: 66, r: 18, color: '#4a2c10' }
+        { kind: 'rr', x: 110, y: 190, w: 780, h: 700, r: 30, mat: 'wood', reg: 1, shadow: 1 },
+        { kind: 'rr', x: 110, y: 870, w: 780, h: 64, r: 18, color: '#4a2c10' }
       ],
       detail: function (ctx) {
-        ctx.save(); R.util.rrPath(ctx, 60, 300, 880, 560, 26); ctx.clip();
+        ctx.save(); R.util.rrPath(ctx, 110, 190, 780, 700, 30); ctx.clip();
         ctx.strokeStyle = 'rgba(60,36,12,.35)';
-        for (var i = 0; i < 26; i++) {
+        for (var i = 0; i < 30; i++) {
           ctx.lineWidth = 1 + (i % 4);
           ctx.beginPath();
-          var y = 300 + i * 22;
-          ctx.moveTo(40, y);
-          ctx.bezierCurveTo(300, y - 14, 640, y + 16, 980, y - 6);
+          var y = 190 + i * 23;
+          ctx.moveTo(90, y);
+          ctx.bezierCurveTo(340, y - 14, 660, y + 16, 910, y - 6);
           ctx.stroke();
         }
-        var g = ctx.createLinearGradient(60, 300, 940, 860);
+        var g = ctx.createLinearGradient(110, 190, 890, 890);
         g.addColorStop(0, 'rgba(255,255,255,.16)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.25)');
-        ctx.fillStyle = g; ctx.fillRect(60, 300, 880, 560);
+        ctx.fillStyle = g; ctx.fillRect(110, 190, 780, 700);
         ctx.restore();
       },
       dirt: [{ fn: 'crumbs', n: 90, color: '#3a2a16' }, { fn: 'rings', n: 4, color: '#5a3410' }, { fn: 'smears', n: 12, color: '#4b2f14' }, { fn: 'dust', color: '#c9b79a' }],
@@ -878,16 +924,16 @@ html, body {
       bg: ['#242a33', '#0e1116'], glow: '#dfe9ff',
       hint1: 'Wash the plate', hint2: 'Detail the rim', hint3: 'Polish it',
       parts: [
-        { kind: 'el', cx: 500, cy: 520, rx: 372, ry: 300, mat: 'ceramic', reg: 1, shadow: 1 },
-        { kind: 'el', cx: 500, cy: 520, rx: 286, ry: 216, mat: 'ceramic', alpha: 0.9 },
-        { kind: 'ring', cx: 500, cy: 520, rx: 372, ry: 300, ir: 0.93, color: 'rgba(120,140,180,.45)' }
+        { kind: 'el', cx: 500, cy: 512, rx: 356, ry: 336, mat: 'ceramic', reg: 1, shadow: 1 },
+        { kind: 'el', cx: 500, cy: 512, rx: 272, ry: 252, mat: 'ceramic', alpha: 0.9 },
+        { kind: 'ring', cx: 500, cy: 512, rx: 356, ry: 336, ir: 0.93, color: 'rgba(120,140,180,.45)' }
       ],
       detail: function (ctx) {
         var g = ctx.createLinearGradient(160, 240, 820, 800);
         g.addColorStop(0, 'rgba(255,255,255,.85)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(120,135,165,.35)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(500, 520, 372, 300, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(500, 512, 356, 336, 0, 0, TAU); ctx.fill();
         ctx.strokeStyle = 'rgba(90,110,150,.35)'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.ellipse(500, 520, 330, 262, 0, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(500, 512, 318, 296, 0, 0, TAU); ctx.stroke();
       },
       dirt: [{ fn: 'smears', n: 18, color: '#8a3b1f' }, { fn: 'splats', n: 10, color: '#a2451f' }, { fn: 'crumbs', n: 50, color: '#4a3a22' }],
       phases: [
@@ -897,7 +943,7 @@ html, body {
       ]
     },
     {
-      id: 6, name: 'Copper Pan', tool: 'scraper', mat: 'copper', brush: 66, dirtScale: 1.25, par: 62,
+      id: 6, name: 'Copper Pan', tool: 'scraper', mat: 'copper', brush: 66, dirtScale: 1.25, par: 62, frame: [196, 260, 804, 860],
       bg: ['#3a2320', '#150b0a'], glow: '#ffb066',
       hint1: 'Scrape off the crust', hint2: 'Detail the edge', hint3: 'Buff the copper',
       parts: [
@@ -947,15 +993,15 @@ html, body {
       bg: ['#1f2733', '#0b0f14'], glow: '#dbe7f7',
       hint1: 'Polish the silver', hint2: 'Reach the corners', hint3: 'Buff it bright',
       parts: [
-        { kind: 'rr', x: 130, y: 320, w: 740, h: 500, r: 70, mat: 'silver', reg: 1, shadow: 1, stroke: 'rgba(255,255,255,.65)', sw: 4 },
-        { kind: 'rr', x: 178, y: 362, w: 644, h: 416, r: 54, color: 'rgba(120,140,170,.30)' },
-        { kind: 'rr', x: 196, y: 380, w: 608, h: 380, r: 44, mat: 'silver' }
+        { kind: 'rr', x: 160, y: 190, w: 680, h: 620, r: 76, mat: 'silver', reg: 1, shadow: 1, stroke: 'rgba(255,255,255,.65)', sw: 4 },
+        { kind: 'rr', x: 206, y: 236, w: 588, h: 528, r: 60, color: 'rgba(120,140,170,.30)' },
+        { kind: 'rr', x: 224, y: 254, w: 552, h: 492, r: 48, mat: 'silver' }
       ],
       detail: function (ctx) {
-        var g = ctx.createLinearGradient(130, 320, 870, 820);
+        var g = ctx.createLinearGradient(160, 190, 840, 810);
         g.addColorStop(0, 'rgba(255,255,255,.7)'); g.addColorStop(0.4, 'rgba(255,255,255,.05)');
         g.addColorStop(0.65, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(120,140,170,.35)');
-        ctx.fillStyle = g; ctx.beginPath(); R.util.rrPath(ctx, 130, 320, 740, 500, 70); ctx.fill();
+        ctx.fillStyle = g; ctx.beginPath(); R.util.rrPath(ctx, 160, 190, 680, 620, 76); ctx.fill();
       },
       dirt: [{ fn: 'tarnish', n: 16, color: 'rgba(40,44,50,.85)' }, { fn: 'spots', n: 34, color: '#8c97a6' }, { fn: 'smears', n: 10, color: '#3c434d' }],
       phases: [
@@ -1079,10 +1125,18 @@ html, body {
     }
   ];
 
-  // resolve per-level region path (explicit override wins)
+  // resolve per-level region path (explicit override wins) and the frame used for fitting
   R.LEVELS.forEach(function (lv) {
     lv._region = lv.region ? lv.region() : R.buildRegion(lv);
     delete lv.region;
+    if (lv.frame) { lv._bbox = lv.frame.slice(); return; }
+    var b = [1e9, 1e9, -1e9, -1e9];
+    for (var i = 0; i < lv.parts.length; i++) {
+      var q = bbox(lv.parts[i]);
+      b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]);
+      b[2] = Math.max(b[2], q[2]); b[3] = Math.max(b[3], q[3]);
+    }
+    lv._bbox = b;
   });
 })(window.R = window.R || {});
 /* RESTORE - game flow, input, HUD */
@@ -1245,6 +1299,7 @@ html, body {
     state.hintT = 0;
     state.lastInput = performance.now();
     var lv = LEVELS[idx];
+    stage.setLevel(lv);
     masks.init(lv);
     fx.reset();
     pointer.active = false;
