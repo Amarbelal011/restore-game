@@ -504,9 +504,6 @@ html, body {
     c.restore();
   };
 })(window.R = window.R || {});
-
-</script>
-<script>
 /* RESTORE - object art, materials, dirt recipes and the level list.
    Everything is drawn procedurally in a 1000x1000 stage space. */
 (function (R) {
@@ -1088,9 +1085,6 @@ html, body {
     delete lv.region;
   });
 })(window.R = window.R || {});
-
-</script>
-<script>
 /* RESTORE - game flow, input, HUD */
 (function (R) {
   'use strict';
@@ -1527,7 +1521,7 @@ html, body {
   R.Playables = {
     ready: false,
     init: function () {
-      // <script src="https://www.youtube.com/game_api/v1"></script> would be loaded in index.html
+      // the Playables SDK script tag (youtube game_api v1) would be loaded in index.html
       if (window.ytgame && window.ytgame.game) {
         this.ready = true;
         try {
@@ -1565,6 +1559,8 @@ html, body {
     startLevel: startLevel, phase: currentPhase
   };
 })(window.R = window.R || {});
+
+
 
 </script>
 </body>
