@@ -243,7 +243,7 @@ html, body {
     sampleCtx.clearRect(0, 0, 128, 128);
     sampleCtx.drawImage(grimeC, 0, 0, 128, 128);
     var d = sampleCtx.getImageData(0, 0, 128, 128).data, sum = 0;
-    for (var i = 3; i < d.length; i += 4) sum += d[i];
+    for (var i = 3; i < d.length; i += 4) { if (d[i] > 30) sum += d[i]; }
     return sum;
   }
 
@@ -585,7 +585,7 @@ html, body {
   /* ---------- dirt recipes ---------- */
   var DIRT = {
     dust: function (ctx, rng, amt, color) {
-      ctx.fillStyle = color; ctx.globalAlpha = 0.34; ctx.fillRect(0, 0, 1000, 1000);
+      ctx.fillStyle = color; ctx.globalAlpha = 0.26; ctx.fillRect(0, 0, 1000, 1000);
       ctx.globalAlpha = 0.55;
       for (var i = 0; i < 1100 * amt; i++) {
         var r = 2 + rng() * 9;
